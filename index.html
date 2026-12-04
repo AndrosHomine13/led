@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Animación Unión P-N LED - Mickey Electrónico</title>
+    <!-- Tailwind CSS para el diseño responsivo de los controles -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fuente Inter y Fredoka para estilo educativo amigable -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #090d16;
+            color: #f8fafc;
+            overflow-x: hidden;
+            user-select: none;
+        }
+        .font-display {
+            font-family: 'Fredoka', sans-serif;
+        }
+        /* Contenedor del lienzo vertical 9:16 con proporción exacta */
+        #stage-container {
+            aspect-ratio: 9 / 16;
+            height: 86vh;
+            max-height: 820px;
+            max-width: 94vw;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.75);
+            transition: all 0.3s ease;
+        }
+        /* Modo grabación pantalla limpia */
+        body.recording-mode #stage-container {
+            height: 96vh;
+            max-height: 96vh;
+            border-radius: 0.75rem;
+        }
+        body.recording-mode #controls-panel,
+        body.recording-mode #header-bar {
+            display: none !important;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-2 md:p-4">
+
+    <!-- Barra superior discreta -->
+    <div id="header-bar" class="w-full max-w-5xl flex items-center justify-between mb-3 px-2">
+        <div class="flex items-center gap-2">
+            <span class="text-2xl">🐭⚡</span>
+            <div>
+                <h1 class="font-display text-lg md:text-xl font-bold text-amber-400 leading-tight">Mickey Electrónico — Estudio de Animación</h1>
+                <p class="text-xs text-slate-400">Simulación 2D Unión P-N de un LED (Formato 9:16 para Reels / TikTok)</p>
+            </div>
+        </div>
+        <div id="auto-status-badge" class="hidden px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400 text-amber-300 text-xs font-semibold animate-pulse">
+            Grabando secuencia...
+        </div>
+    </div>
+
+    <!-- Área Principal: Lienzo 9:16 + Panel de Controles -->
+    <div class="flex flex-col lg:flex-row items-center justify-center gap-6 w-full max-w-5xl">
+        
+        <!-- Marco Vertical 9:16 (360x640 base escalable) -->
+        <div id="stage-container" class="relative rounded-2xl overflow-hidden border-2 border-slate-700/80 bg-slate-950 flex-shrink-0 cursor-pointer" title="Toca para salir del modo grabación si están ocultos los controles">
+            <canvas id="pnCanvas"></canvas>
+            
+            <!-- Aviso temporal al entrar en modo grabación -->
+            <div id="recording-hint" class="hidden absolute top-4 left-1/2 -translate-x-1/2 bg-black/80 text-white text-xs px-4 py-2 rounded-full border border-white/20 pointer-events-none transition-opacity duration-500 whitespace-nowrap">
+                🎬 Modo grabación activo • Toca la pantalla para volver
+            </div>
+        </div>
+
+        <!-- Panel de Controles para Creador de Contenido -->
+        <div id="controls-panel" class="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col gap-5">
+            
+            <!-- 1. Control de Voltaje y Secuencia -->
+            <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">1. Alimentación del Circuito</label>
+                <div class="grid grid-cols-2 gap-3">
+                    <button id="btn-toggle-power" class="col-span-2 py-3.5 px-4 rounded-xl font-display font-bold text-base flex items-center justify-center gap-2 transition-all shadow-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 active:scale-95">
+                        <span id="power-icon">⚡</span>
+                        <span id="power-text">ENCENDER LED (Aplicar Voltaje)</span>
+                    </button>
+
+                    <button id="btn-auto-sequence" class="col-span-2 py-2.5 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 active:scale-95">
+                        <span>🎬</span>
+                        <span>Secuencia Automática (3s Apagado → Encendido)</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. Selector de Salto de Energía (Color del LED) -->
+            <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">2. Color del LED (Salto de Energía)</label>
+                <div class="grid grid-cols-3 gap-2.5">
+                    <button data-color="red" class="color-btn py-2.5 px-2 rounded-xl border-2 border-red-500 bg-red-500/20 text-red-200 font-semibold text-xs flex flex-col items-center gap-1 transition-all active:scale-95 ring-2 ring-red-400">
+                        <span class="w-4 h-4 rounded-full bg-red-500 shadow-[0_0_10px_#ef4444]"></span>
+                        <span>Rojo</span>
+                        <span class="text-[10px] opacity-80">Salto pequeño</span>
+                    </button>
+
+                    <button data-color="green" class="color-btn py-2.5 px-2 rounded-xl border border-slate-700 bg-slate-800/60 text-slate-300 hover:border-emerald-500/60 font-semibold text-xs flex flex-col items-center gap-1 transition-all active:scale-95">
+                        <span class="w-4 h-4 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]"></span>
+                        <span>Verde</span>
+                        <span class="text-[10px] opacity-80">Salto medio</span>
+                    </button>
+
+                    <button data-color="blue" class="color-btn py-2.5 px-2 rounded-xl border border-slate-700 bg-slate-800/60 text-slate-300 hover:border-blue-500/60 font-semibold text-xs flex flex-col items-center gap-1 transition-all active:scale-95">
+                        <span class="w-4 h-4 rounded-full bg-blue-500 shadow-[0_0_10px_#3b82f6]"></span>
+                        <span>Azul</span>
+                        <span class="text-[10px] opacity-80">Salto grande</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 3. Fondo del Lienzo (Oscuro vs Chroma Key) -->
+            <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">3. Fondo para Edición (CapCut)</label>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button id="bg-space" class="py-2.5 px-3 rounded-xl border-2 border-indigo-500 bg-indigo-500/20 text-indigo-200 font-semibold text-xs flex items-center justify-center gap-2 transition-all">
+                        <span class="w-3.5 h-3.5 rounded-full bg-slate-900 border border-slate-500"></span>
+                        <span>Oscuro Espacial</span>
+                    </button>
+                    <button id="bg-chroma" class="py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-800/60 text-slate-300 hover:border-green-500 font-semibold text-xs flex items-center justify-center gap-2 transition-all">
+                        <span class="w-3.5 h-3.5 rounded-full bg-[#00FF00]"></span>
+                        <span>Verde Chroma</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 4. Modo Grabación Limpia -->
+            <div class="pt-2 border-t border-slate-800">
+                <button id="btn-hide-controls" class="w-full py-3.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-display font-bold text-sm flex items-center justify-center gap-2 shadow-lg transition-all active:scale-95">
+                    <span>🎥</span>
+                    <span>Ocultar controles (Modo Grabación)</span>
+                </button>
+                <p class="text-[11px] text-center text-slate-400 mt-2">
+                    Graba la pantalla de tu celular o PC con este recuadro limpio. Toca el lienzo en cualquier momento para volver.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Simulación 2D Educativa: Unión P-N de un LED
+         * Proporción base lógica: 360 x 640 (9:16) escalada con devicePixelRatio para máxima nitidez.
+         */
+        const canvas = document.getElementById('pnCanvas');
+        const ctx = canvas.getContext('2d');
+        const stageContainer = document.getElementById('stage-container');
+
+        // Dimensiones lógicas virtuales (9:16)
+        const W = 360;
+        const H = 640;
+
+        // Estado global de la simulación
+        const state = {
+            powered: false,
+            colorKey: 'red',
+            bgMode: 'space', // 'space' | 'chroma'
+            time: 0,
+            autoSequenceTimer: null
+        };
+
+        // Configuraciones de color según el salto de energía (Band-Gap)
+        const LED_THEMES = {
+            red: {
+                name: 'Rojo',
+                jumpLabel: 'Salto pequeño (1.8 eV)',
+                energyLevel: 0.35,
+                primary: '#ff2a55',
+                glow: 'rgba(255, 42, 85, 0.75)',
+                core: '#ffd6de',
+                waveFreq: 0.14
+            },
+            green: {
+                name: 'Verde',
+                jumpLabel: 'Salto medio (2.2 eV)',
+                energyLevel: 0.65,
+                primary: '#10b981',
+                glow: 'rgba(16, 185, 129, 0.75)',
+                core: '#d1fae5',
+                waveFreq: 0.22
+            },
+            blue: {
+                name: 'Azul',
+                jumpLabel: 'Salto grande (3.2 eV)',
+                energyLevel: 1.0,
+                primary: '#3b82f6',
+                glow: 'rgba(59, 130, 246, 0.85)',
+                core: '#dbeafe',
+                waveFreq: 0.32
+            }
+        };
+
+        // Geometría del cristal semiconductor P-N
+        const CRYSTAL = {
+            x: 24,
+            y: 235,
+            w: 312,
+            h: 215,
+            midX: 180
+        };
+
+        // Entidades de partículas
+        let electrons = [];
+        let holes = [];
+        let photons = [];
+        let flashes = [];
+        let wireCharges = [];
+
+        /**
+         * Ajusta la resolución interna del canvas respetando HiDPI / Retina
+         */
+        function resizeCanvas() {
+            const rect = stageContainer.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 3);
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.scale((rect.width * dpr) / W, (rect.height * dpr) / H);
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        /**
+         * Inicializa electrones en Zona N (izquierda) y huecos en Zona P (derecha)
+         */
+        function initParticles() {
+            electrons = [];
+            holes = [];
+            photons = [];
+            flashes = [];
+            wireCharges = [];
+
+            const numParticles = 14;
+            for (let i = 0; i < numParticles; i++) {
+                electrons.push(createElectron(true));
+                holes.push(createHole(true));
+            }
+
+            // Cargas en los cables inferiores para visualizar corriente
+            for (let i = 0; i < 12; i++) {
+                wireCharges.push({
+                    progress: i / 12
+                });
+            }
+        }
+
+        function createElectron(randomX = false) {
+            const margin = 16;
+            const minX = CRYSTAL.x + margin;
+            const maxX = CRYSTAL.midX - 18;
+            return {
+                x: randomX ? minX + Math.random() * (maxX - minX) : minX + Math.random() * 20,
+                y: CRYSTAL.y + 42 + Math.random() * (CRYSTAL.h - 56),
+                vx: (Math.random() - 0.5) * 0.7,
+                vy: (Math.random() - 0.5) * 0.7,
+                radius: 7.5,
+                recombining: false
+            };
+        }
+
+        function createHole(randomX = false) {
+            const margin = 16;
+            const minX = CRYSTAL.midX + 18;
+            const maxX = CRYSTAL.x + CRYSTAL.w - margin;
+            return {
+                x: randomX ? minX + Math.random() * (maxX - minX) : maxX - Math.random() * 20,
+                y: CRYSTAL.y + 42 + Math.random() * (CRYSTAL.h - 56),
+                vx: (Math.random() - 0.5) * 0.6,
+                vy: (Math.random() - 0.5) * 0.6,
+                radius: 8.5,
+                recombining: false
+            };
+        }
+
+        /**
+         * Genera un fotón (paquetito de luz) y un destello en el punto de recombinación
+         */
+        function spawnPhoton(x, y) {
+            const theme = LED_THEMES[state.colorKey];
+            flashes.push({
+                x,
+                y,
+                radius: 6,
+                maxRadius: 34,
+                alpha: 1.0,
+                color: theme.primary
+            });
+
+            // Limitar etiquetas simultáneas para no saturar visualmente
+            const activeLabels = photons.filter(p => p.showLabel).length;
+
+            photons.push({
+                x,
+                y,
+                startX: x,
+                vy: -2.4 - Math.random() * 0.6,
+                phase: Math.random() * Math.PI * 2,
+                alpha: 1.0,
+                color: theme.primary,
+                core: theme.core,
+                waveFreq: theme.waveFreq,
+                showLabel: activeLabels < 2
+            });
+        }
+
+        /**
+         * Actualiza posiciones, colisiones y física educativa
+         */
+        function update() {
+            state.time += 0.05;
+
+            // Barrera central cuando está apagado
+            const barrierHalf = state.powered ? 2 : 16;
+
+            // Actualizar electrones (Zona N -> hacia la derecha cuando está encendido)
+            for (let i = 0; i < electrons.length; i++) {
+                const e = electrons[i];
+                if (state.powered) {
+                    e.x += 1.35 + Math.sin(state.time + i) * 0.2;
+                    e.y += Math.sin(state.time * 1.4 + i * 1.7) * 0.45;
+                } else {
+                    e.x += e.vx;
+                    e.y += e.vy;
+                    if (e.x < CRYSTAL.x + 14) { e.x = CRYSTAL.x + 14; e.vx *= -1; }
+                    if (e.x > CRYSTAL.midX - barrierHalf) { e.x = CRYSTAL.midX - barrierHalf; e.vx *= -1; }
+                }
+
+                // Límites verticales dentro del cristal
+                if (e.y < CRYSTAL.y + 40) { e.y = CRYSTAL.y + 40; e.vy *= -1; }
+                if (e.y > CRYSTAL.y + CRYSTAL.h - 14) { e.y = CRYSTAL.y + CRYSTAL.h - 14; e.vy *= -1; }
+
+                // Si cruza demasiado sin recombinar, reciclar en el borde izquierdo
+                if (e.x > CRYSTAL.midX + 22) {
+                    electrons[i] = createElectron(false);
+                }
+            }
+
+            // Actualizar huecos (Zona P -> hacia la izquierda cuando está encendido)
+            for (let i = 0; i < holes.length; i++) {
+                const h = holes[i];
+                if (state.powered) {
+                    h.x -= 1.25 + Math.cos(state.time + i) * 0.2;
+                    h.y += Math.cos(state.time * 1.3 + i * 1.3) * 0.45;
+                } else {
+                    h.x += h.vx;
+                    h.y += h.vy;
+                    if (h.x < CRYSTAL.midX + barrierHalf) { h.x = CRYSTAL.midX + barrierHalf; h.vx *= -1; }
+                    if (h.x > CRYSTAL.x + CRYSTAL.w - 14) { h.x = CRYSTAL.x + CRYSTAL.w - 14; h.vx *= -1; }
+                }
+
+                if (h.y < CRYSTAL.y + 40) { h.y = CRYSTAL.y + 40; h.vy *= -1; }
+                if (h.y > CRYSTAL.y + CRYSTAL.h - 14) { h.y = CRYSTAL.y + CRYSTAL.h - 14; h.vy *= -1; }
+
+                if (h.x < CRYSTAL.midX - 22) {
+                    holes[i] = createHole(false);
+                }
+            }
+
+            // Detectar recombinación en la Unión P-N cuando hay voltaje directo
+            if (state.powered) {
+                for (let i = 0; i < electrons.length; i++) {
+                    const e = electrons[i];
+                    if (Math.abs(e.x - CRYSTAL.midX) < 26) {
+                        for (let j = 0; j < holes.length; j++) {
+                            const h = holes[j];
+                            const dx = e.x - h.x;
+                            const dy = e.y - h.y;
+                            const dist = Math.hypot(dx, dy);
+
+                            if (dist < 16) {
+                                // ¡Recombinación! Electrón cae en el hueco -> Emite fotón
+                                const midX = (e.x + h.x) / 2;
+                                const midY = (e.y + h.y) / 2;
+                                spawnPhoton(midX, midY);
+
+                                // Reponer electrón en borde N y hueco en borde P (flujo continuo de batería)
+                                electrons[i] = createElectron(false);
+                                holes[j] = createHole(false);
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                // Mover cargas en los cables inferiores
+                for (let c of wireCharges) {
+                    c.progress = (c.progress + 0.012) % 1;
+                }
+            }
+
+            // Actualizar destellos
+            for (let i = flashes.length - 1; i >= 0; i--) {
+                const f = flashes[i];
+                f.radius += 1.8;
+                f.alpha -= 0.045;
+                if (f.alpha <= 0) flashes.splice(i, 1);
+            }
+
+            // Actualizar fotones subiendo hacia el LED superior
+            for (let i = photons.length - 1; i >= 0; i--) {
+                const p = photons[i];
+                p.y += p.vy;
+                p.phase += p.waveFreq;
+                p.x = p.startX + Math.sin(p.phase) * 7;
+
+                // Desvanecer al llegar cerca del LED superior
+                if (p.y < 145) {
+                    p.alpha -= 0.06;
+                }
+                if (p.alpha <= 0 || p.y < 105) {
+                    photons.splice(i, 1);
+                }
+            }
+        }
+
+        /**
+         * Dibuja un rectángulo con esquinas redondeadas
+         */
+        function roundRect(ctx, x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.arcTo(x + w, y, x + w, y + h, r);
+            ctx.arcTo(x + w, y + h, x, y + h, r);
+            ctx.arcTo(x, y + h, x, y, r);
+            ctx.arcTo(x, y, x + w, y, r);
+            ctx.closePath();
+        }
+
+        /**
+         * Dibuja el fondo espacial o verde chroma
+         */
+        function drawBackground() {
+            if (state.bgMode === 'chroma') {
+                ctx.fillStyle = '#00FF00';
+                ctx.fillRect(0, 0, W, H);
+                return;
+            }
+
+            // Fondo degradado oscuro espacial
+            const grad = ctx.createLinearGradient(0, 0, 0, H);
+            grad.addColorStop(0, '#070b14');
+            grad.addColorStop(0.5, '#0f172a');
+            grad.addColorStop(1, '#070b14');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, W, H);
+
+            // Cuadrícula técnica sutil
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+            ctx.lineWidth = 1;
+            for (let gx = 0; gx <= W; gx += 24) {
+                ctx.beginPath();
+                ctx.moveTo(gx, 0);
+                ctx.lineTo(gx, H);
+                ctx.stroke();
+            }
+            for (let gy = 0; gy <= H; gy += 24) {
+                ctx.beginPath();
+                ctx.moveTo(0, gy);
+                ctx.lineTo(W, gy);
+                ctx.stroke();
+            }
+        }
+
+        /**
+         * Dibuja el LED superior y el medidor de salto de energía
+         */
+        function drawTopLED() {
+            const theme = LED_THEMES[state.colorKey];
+            const ledX = W / 2;
+            const ledY = 92;
+
+            // Resplandor exterior si está encendido
+            if (state.powered) {
+                const pulse = 1 + Math.sin(state.time * 2.5) * 0.08;
+                const radGrad = ctx.createRadialGradient(ledX, ledY - 10, 5, ledX, ledY - 10, 82 * pulse);
+                radGrad.addColorStop(0, theme.glow);
+                radGrad.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = radGrad;
+                ctx.beginPath();
+                ctx.arc(ledX, ledY - 10, 82 * pulse, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Rayos de luz animados
+                ctx.save();
+                ctx.translate(ledX, ledY - 12);
+                ctx.strokeStyle = theme.primary;
+                ctx.lineWidth = 3;
+                ctx.lineCap = 'round';
+                const rayAngles = [-2.5, -2.0, -1.57, -1.14, -0.64];
+                rayAngles.forEach((ang, idx) => {
+                    const offset = Math.sin(state.time * 3 + idx) * 4;
+                    const r1 = 34 + offset;
+                    const r2 = 48 + offset;
+                    ctx.beginPath();
+                    ctx.moveTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
+                    ctx.lineTo(Math.cos(ang) * r2, Math.sin(ang) * r2);
+                    ctx.stroke();
+                });
+                ctx.restore();
+            }
+
+            // Patitas del LED (Ánodo + y Cátodo -)
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.moveTo(ledX - 10, ledY + 18);
+            ctx.lineTo(ledX - 10, ledY + 42);
+            ctx.moveTo(ledX + 10, ledY + 18);
+            ctx.lineTo(ledX + 10, ledY + 46);
+            ctx.stroke();
+
+            // Cúpula del LED
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(ledX, ledY - 10, 22, Math.PI, 0, false);
+            ctx.lineTo(ledX + 22, ledY + 14);
+            ctx.lineTo(ledX - 22, ledY + 14);
+            ctx.closePath();
+
+            if (state.powered) {
+                const domeGrad = ctx.createRadialGradient(ledX - 5, ledY - 12, 2, ledX, ledY - 4, 28);
+                domeGrad.addColorStop(0, '#ffffff');
+                domeGrad.addColorStop(0.45, theme.primary);
+                domeGrad.addColorStop(1, theme.primary);
+                ctx.fillStyle = domeGrad;
+            } else {
+                ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
+            }
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = state.powered ? '#ffffff' : '#64748b';
+            ctx.stroke();
+
+            // Base ancha del encapsulado LED
+            roundRect(ctx, ledX - 26, ledY + 13, 52, 7, 3);
+            ctx.fillStyle = state.powered ? theme.primary : '#475569';
+            ctx.fill();
+            ctx.restore();
+
+            // Etiqueta superior de estado y Salto de Energía
+            const badgeBg = state.bgMode === 'chroma' ? 'rgba(15, 23, 42, 0.92)' : 'rgba(15, 23, 42, 0.85)';
+            roundRect(ctx, 42, 146, W - 84, 46, 12);
+            ctx.fillStyle = badgeBg;
+            ctx.fill();
+            ctx.strokeStyle = state.powered ? theme.primary : '#334155';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            ctx.font = '700 13px "Fredoka", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = state.powered ? theme.core : '#cbd5e1';
+            ctx.fillText(
+                state.powered ? `LED ${theme.name.toUpperCase()} ENCENDIDO 💡` : 'LED APAGADO (Sin voltaje)',
+                W / 2,
+                165
+            );
+
+            // Barra visual del Salto de Energía (Band-Gap)
+            const barW = 140;
+            const barH = 6;
+            const barX = (W - barW) / 2;
+            const barY = 175;
+            roundRect(ctx, barX, barY, barW, barH, 3);
+            ctx.fillStyle = '#1e293b';
+            ctx.fill();
+
+            roundRect(ctx, barX, barY, barW * theme.energyLevel, barH, 3);
+            ctx.fillStyle = theme.primary;
+            ctx.fill();
+
+            ctx.font = '600 10px "Inter", sans-serif';
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillText(theme.jumpLabel, W / 2, 189);
+        }
+
+        /**
+         * Dibuja el cristal semiconductor dividido en Zona Tipo N y Zona Tipo P
+         */
+        function drawSemiconductorCrystal() {
+            const { x, y, w, h, midX } = CRYSTAL;
+            const halfW = w / 2;
+
+            ctx.save();
+            // Recorte redondeado del cristal completo
+            roundRect(ctx, x, y, w, h, 18);
+            ctx.clip();
+
+            // ZONA TIPO N (Izquierda - Azul Eléctrico / Cian)
+            const gradN = ctx.createLinearGradient(x, y, midX, y + h);
+            gradN.addColorStop(0, '#082f49');
+            gradN.addColorStop(1, '#0c4a6e');
+            ctx.fillStyle = gradN;
+            ctx.fillRect(x, y, halfW, h);
+
+            // ZONA TIPO P (Derecha - Magenta / Naranja Cálido)
+            const gradP = ctx.createLinearGradient(midX, y, x + w, y + h);
+            gradP.addColorStop(0, '#500724');
+            gradP.addColorStop(1, '#7c2d12');
+            ctx.fillStyle = gradP;
+            ctx.fillRect(midX, y, halfW, h);
+
+            // Zona de agotamiento / barrera en el centro cuando está APAGADO
+            if (!state.powered) {
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+                ctx.fillRect(midX - 16, y, 32, h);
+
+                ctx.font = '700 10px "Inter", sans-serif';
+                ctx.fillStyle = '#94a3b8';
+                ctx.textAlign = 'center';
+                ctx.save();
+                ctx.translate(midX, y + h / 2 + 12);
+                ctx.rotate(-Math.PI / 2);
+                ctx.fillText('BARRERA (Sin paso)', 0, 3);
+                ctx.restore();
+            } else {
+                // Brillo activo en la Unión P-N cuando conduce
+                const theme = LED_THEMES[state.colorKey];
+                const jGrad = ctx.createLinearGradient(midX - 24, y, midX + 24, y);
+                jGrad.addColorStop(0, 'rgba(0,0,0,0)');
+                jGrad.addColorStop(0.5, theme.glow);
+                jGrad.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = jGrad;
+                ctx.fillRect(midX - 24, y, 48, h);
+            }
+
+            // Línea punteada central: Unión P-N
+            ctx.strokeStyle = state.powered ? '#fde047' : '#94a3b8';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 5]);
+            ctx.beginPath();
+            ctx.moveTo(midX, y + 32);
+            ctx.lineTo(midX, y + h);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Cabeceras dentro del cristal
+            ctx.fillStyle = 'rgba(2, 132, 199, 0.35)';
+            ctx.fillRect(x, y, halfW, 32);
+            ctx.fillStyle = 'rgba(225, 29, 72, 0.35)';
+            ctx.fillRect(midX, y, halfW, 32);
+
+            ctx.font = '700 13px "Fredoka", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillText('ZONA TIPO N', x + halfW / 2, y + 15);
+            ctx.font = '600 10px "Inter", sans-serif';
+            ctx.fillStyle = '#bae6fd';
+            ctx.fillText('Muchos electrones (-)', x + halfW / 2, y + 27);
+
+            ctx.font = '700 13px "Fredoka", sans-serif';
+            ctx.fillStyle = '#fb7185';
+            ctx.fillText('ZONA TIPO P', midX + halfW / 2, y + 15);
+            ctx.font = '600 10px "Inter", sans-serif';
+            ctx.fillStyle = '#fecdd3';
+            ctx.fillText('Espacios vacíos (Huecos)', midX + halfW / 2, y + 27);
+
+            ctx.restore();
+
+            // Borde exterior del cristal
+            roundRect(ctx, x, y, w, h, 18);
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = state.powered ? '#fbbf24' : '#475569';
+            ctx.stroke();
+
+            // Etiqueta flotante de Unión P-N en la parte superior del cristal
+            roundRect(ctx, midX - 44, y - 12, 88, 20, 10);
+            ctx.fillStyle = '#0f172a';
+            ctx.fill();
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = state.powered ? '#fbbf24' : '#64748b';
+            ctx.stroke();
+
+            ctx.font = '700 11px "Fredoka", sans-serif';
+            ctx.fillStyle = state.powered ? '#fde047' : '#e2e8f0';
+            ctx.textAlign = 'center';
+            ctx.fillText('UNIÓN P-N', midX, y + 2);
+        }
+
+        /**
+         * Dibuja los electrones, los huecos y los destellos de recombinación
+         */
+        function drawParticles() {
+            // Dibujar Huecos (Aros brillantes en Zona P)
+            for (const h of holes) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(251, 113, 133, 0.15)';
+                ctx.fill();
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = '#fb7185';
+                ctx.stroke();
+
+                // Signo + sutil dentro del hueco
+                ctx.font = '700 11px "Inter", sans-serif';
+                ctx.fillStyle = '#fda4af';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('+', h.x, h.y + 0.5);
+                ctx.restore();
+            }
+
+            // Dibujar Electrones (Esferas brillantes cian con signo -)
+            for (const e of electrons) {
+                ctx.save();
+                ctx.shadowColor = '#22d3ee';
+                ctx.shadowBlur = 8;
+                ctx.beginPath();
+                ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#06b6d4';
+                ctx.fill();
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = '#cffafe';
+                ctx.stroke();
+
+                ctx.shadowBlur = 0;
+                ctx.font = '800 13px "Inter", sans-serif';
+                ctx.fillStyle = '#083344';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('−', e.x, e.y + 0.5);
+                ctx.restore();
+            }
+
+            // Dibujar Destellos de Recombinación
+            for (const f of flashes) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, f.alpha);
+                const g = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, f.radius);
+                g.addColorStop(0, '#ffffff');
+                g.addColorStop(0.4, f.color);
+                g.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        /**
+         * Dibuja los fotones (paquetitos de luz) viajando hacia arriba
+         */
+        function drawPhotons() {
+            for (const p of photons) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, p.alpha);
+
+                // Estela ondulante del fotón
+                ctx.strokeStyle = p.color;
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                for (let dy = 0; dy <= 22; dy += 2) {
+                    const wx = p.startX + Math.sin(p.phase - dy * 0.25) * 6;
+                    const wy = p.y + dy;
+                    if (dy === 0) ctx.moveTo(wx, wy);
+                    else ctx.lineTo(wx, wy);
+                }
+                ctx.stroke();
+
+                // Núcleo brillante del fotón
+                ctx.shadowColor = p.color;
+                ctx.shadowBlur = 12;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 5.5, 0, Math.PI * 2);
+                ctx.fillStyle = p.core;
+                ctx.fill();
+
+                // Etiqueta "¡Fotón! (Luz)"
+                if (p.showLabel) {
+                    ctx.shadowBlur = 0;
+                    const labelText = '¡Fotón! (Luz) ✨';
+                    ctx.font = '700 11px "Fredoka", sans-serif';
+                    const tw = ctx.measureText(labelText).width + 14;
+                    roundRect(ctx, p.x + 10, p.y - 11, tw, 20, 8);
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+                    ctx.fill();
+                    ctx.strokeStyle = p.color;
+                    ctx.lineWidth = 1.2;
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#ffffff';
+                    ctx.textAlign = 'left';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(labelText, p.x + 17, p.y - 1);
+                }
+
+                ctx.restore();
+            }
+        }
+
+        /**
+         * Dibuja la batería inferior y los cables conectados (- al lado N, + al lado P)
+         */
+        function drawBatteryAndWires() {
+            const batW = 136;
+            const batH = 54;
+            const batX = (W - batW) / 2;
+            const batY = 530;
+
+            const leftPinX = 68;
+            const rightPinX = W - 68;
+            const crystalBottomY = CRYSTAL.y + CRYSTAL.h;
+            const wireCornerY = batY + batH / 2;
+
+            // Cables conductores
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = 4.5;
+
+            // Cable Izquierdo (- hacia Zona N)
+            ctx.strokeStyle = state.powered ? '#06b6d4' : '#475569';
+            ctx.beginPath();
+            ctx.moveTo(batX, wireCornerY);
+            ctx.lineTo(leftPinX, wireCornerY);
+            ctx.lineTo(leftPinX, crystalBottomY);
+            ctx.stroke();
+
+            // Cable Derecho (+ hacia Zona P)
+            ctx.strokeStyle = state.powered ? '#fb7185' : '#475569';
+            ctx.beginPath();
+            ctx.moveTo(batX + batW, wireCornerY);
+            ctx.lineTo(rightPinX, wireCornerY);
+            ctx.lineTo(rightPinX, crystalBottomY);
+            ctx.stroke();
+
+            // Puntos de soldadura en el cristal
+            ctx.fillStyle = '#cbd5e1';
+            ctx.beginPath();
+            ctx.arc(leftPinX, crystalBottomY, 5, 0, Math.PI * 2);
+            ctx.arc(rightPinX, crystalBottomY, 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Animación de flujo de corriente por los cables cuando está encendido
+            if (state.powered) {
+                for (const c of wireCharges) {
+                    // Flujo en cable izquierdo (Batería - -> Zona N)
+                    const p = c.progress;
+                    let lx, ly;
+                    if (p < 0.4) {
+                        const t = p / 0.4;
+                        lx = batX - t * (batX - leftPinX);
+                        ly = wireCornerY;
+                    } else {
+                        const t = (p - 0.4) / 0.6;
+                        lx = leftPinX;
+                        ly = wireCornerY - t * (wireCornerY - crystalBottomY);
+                    }
+                    ctx.fillStyle = '#67e8f9';
+                    ctx.beginPath();
+                    ctx.arc(lx, ly, 3.5, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // Flujo en cable derecho (Zona P -> Batería +)
+                    let rx, ry;
+                    if (p < 0.6) {
+                        const t = p / 0.6;
+                        rx = rightPinX;
+                        ry = crystalBottomY + t * (wireCornerY - crystalBottomY);
+                    } else {
+                        const t = (p - 0.6) / 0.4;
+                        rx = rightPinX - t * (rightPinX - (batX + batW));
+                        ry = wireCornerY;
+                    }
+                    ctx.fillStyle = '#fda4af';
+                    ctx.beginPath();
+                    ctx.arc(rx, ry, 3.5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // Flechas indicadoras de empuje hacia la unión
+                ctx.font = '700 11px "Fredoka", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillText('Empuja electrones ➔', 105, 470);
+                ctx.fillStyle = '#fb7185';
+                ctx.fillText('⬅ Empuja huecos', W - 105, 470);
+            }
+
+            // Cuerpo de la Batería / Fuente de Voltaje
+            roundRect(ctx, batX, batY, batW, batH, 12);
+            ctx.fillStyle = '#1e293b';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = state.powered ? '#fbbf24' : '#64748b';
+            ctx.stroke();
+
+            // Terminal Izquierdo (-) Cian
+            roundRect(ctx, batX + 6, batY + 6, 34, batH - 12, 8);
+            ctx.fillStyle = '#0284c7';
+            ctx.fill();
+            ctx.font = '800 20px "Inter", sans-serif';
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('−', batX + 23, batY + batH / 2);
+
+            // Terminal Derecho (+) Rojo/Rosa
+            roundRect(ctx, batX + batW - 40, batY + 6, 34, batH - 12, 8);
+            ctx.fillStyle = '#e11d48';
+            ctx.fill();
+            ctx.fillText('+', batX + batW - 23, batY + batH / 2);
+
+            // Texto central de la batería
+            ctx.font = '700 11px "Fredoka", sans-serif';
+            ctx.fillStyle = state.powered ? '#fde047' : '#94a3b8';
+            ctx.fillText(state.powered ? 'VOLTAJE' : 'SIN', W / 2, batY + 21);
+            ctx.fillText(state.powered ? 'DIRECTO' : 'VOLTAJE', W / 2, batY + 35);
+
+            // Marca de agua discreta del canal
+            ctx.font = '600 10px "Fredoka", sans-serif';
+            ctx.fillStyle = state.bgMode === 'chroma' ? 'rgba(0,0,0,0.45)' : 'rgba(148, 163, 184, 0.45)';
+            ctx.fillText('@MickeyElectronico', W / 2, H - 14);
+
+            ctx.restore();
+        }
+
+        /**
+         * Bucle principal de animación
+         */
+        function loop() {
+            update();
+            drawBackground();
+            drawBatteryAndWires();
+            drawSemiconductorCrystal();
+            drawParticles();
+            drawPhotons();
+            drawTopLED();
+            requestAnimationFrame(loop);
+        }
+
+        // --- INTERACCIÓN CON CONTROLES DE UI ---
+        const btnTogglePower = document.getElementById('btn-toggle-power');
+        const powerText = document.getElementById('power-text');
+        const powerIcon = document.getElementById('power-icon');
+        const btnAutoSequence = document.getElementById('btn-auto-sequence');
+        const autoStatusBadge = document.getElementById('auto-status-badge');
+        const colorBtns = document.querySelectorAll('.color-btn');
+        const bgSpaceBtn = document.getElementById('bg-space');
+        const bgChromaBtn = document.getElementById('bg-chroma');
+        const btnHideControls = document.getElementById('btn-hide-controls');
+        const recordingHint = document.getElementById('recording-hint');
+
+        function setPower(on) {
+            state.powered = on;
+            if (on) {
+                btnTogglePower.classList.remove('bg-emerald-500', 'hover:bg-emerald-400', 'text-slate-950');
+                btnTogglePower.classList.add('bg-rose-600', 'hover:bg-rose-500', 'text-white');
+                powerIcon.textContent = '⏹️';
+                powerText.textContent = 'APAGAR LED (Quitar Voltaje)';
+            } else {
+                btnTogglePower.classList.remove('bg-rose-600', 'hover:bg-rose-500', 'text-white');
+                btnTogglePower.classList.add('bg-emerald-500', 'hover:bg-emerald-400', 'text-slate-950');
+                powerIcon.textContent = '⚡';
+                powerText.textContent = 'ENCENDER LED (Aplicar Voltaje)';
+            }
+        }
+
+        btnTogglePower.addEventListener('click', () => {
+            if (state.autoSequenceTimer) {
+                clearTimeout(state.autoSequenceTimer);
+                state.autoSequenceTimer = null;
+                autoStatusBadge.classList.add('hidden');
+            }
+            setPower(!state.powered);
+        });
+
+        // Secuencia automática de 3 segundos apagado -> encendido para grabar en una toma
+        btnAutoSequence.addEventListener('click', () => {
+            if (state.autoSequenceTimer) clearTimeout(state.autoSequenceTimer);
+            setPower(false);
+            initParticles();
+            autoStatusBadge.classList.remove('hidden');
+            autoStatusBadge.textContent = '⏳ 3s Apagado...';
+
+            state.autoSequenceTimer = setTimeout(() => {
+                setPower(true);
+                autoStatusBadge.textContent = '⚡ ¡Encendido!';
+                setTimeout(() => {
+                    autoStatusBadge.classList.add('hidden');
+                    state.autoSequenceTimer = null;
+                }, 2000);
+            }, 3000);
+        });
+
+        // Selección de color / salto de energía
+        colorBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.colorKey = btn.dataset.color;
+                colorBtns.forEach(b => {
+                    b.classList.remove('ring-2', 'ring-red-400', 'ring-emerald-400', 'ring-blue-400', 'border-2', 'border-red-500', 'border-emerald-500', 'border-blue-500', 'bg-red-500/20', 'bg-emerald-500/20', 'bg-blue-500/20', 'text-red-200', 'text-emerald-200', 'text-blue-200');
+                    b.classList.add('border', 'border-slate-700', 'bg-slate-800/60', 'text-slate-300');
+                });
+
+                btn.classList.remove('border', 'border-slate-700', 'bg-slate-800/60', 'text-slate-300');
+                btn.classList.add('border-2', 'ring-2');
+                if (state.colorKey === 'red') btn.classList.add('border-red-500', 'ring-red-400', 'bg-red-500/20', 'text-red-200');
+                if (state.colorKey === 'green') btn.classList.add('border-emerald-500', 'ring-emerald-400', 'bg-emerald-500/20', 'text-emerald-200');
+                if (state.colorKey === 'blue') btn.classList.add('border-blue-500', 'ring-blue-400', 'bg-blue-500/20', 'text-blue-200');
+            });
+        });
+
+        // Cambio de fondo (Oscuro vs Chroma Verde)
+        bgSpaceBtn.addEventListener('click', () => {
+            state.bgMode = 'space';
+            bgSpaceBtn.className = 'py-2.5 px-3 rounded-xl border-2 border-indigo-500 bg-indigo-500/20 text-indigo-200 font-semibold text-xs flex items-center justify-center gap-2 transition-all';
+            bgChromaBtn.className = 'py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-800/60 text-slate-300 hover:border-green-500 font-semibold text-xs flex items-center justify-center gap-2 transition-all';
+        });
+
+        bgChromaBtn.addEventListener('click', () => {
+            state.bgMode = 'chroma';
+            bgChromaBtn.className = 'py-2.5 px-3 rounded-xl border-2 border-green-500 bg-green-500/20 text-green-200 font-semibold text-xs flex items-center justify-center gap-2 transition-all';
+            bgSpaceBtn.className = 'py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-800/60 text-slate-300 hover:border-indigo-500 font-semibold text-xs flex items-center justify-center gap-2 transition-all';
+        });
+
+        // Modo Grabación Limpia
+        btnHideControls.addEventListener('click', () => {
+            document.body.classList.add('recording-mode');
+            recordingHint.classList.remove('hidden');
+            recordingHint.style.opacity = '1';
+            setTimeout(resizeCanvas, 50);
+            setTimeout(() => {
+                recordingHint.style.opacity = '0';
+                setTimeout(() => recordingHint.classList.add('hidden'), 500);
+            }, 2200);
+        });
+
+        // Salir del modo grabación tocando cualquier parte de la pantalla
+        document.body.addEventListener('click', (e) => {
+            if (document.body.classList.contains('recording-mode') && e.target !== btnHideControls) {
+                document.body.classList.remove('recording-mode');
+                setTimeout(resizeCanvas, 50);
+            }
+        });
+
+        // Arranque inicial
+        window.onload = function () {
+            resizeCanvas();
+            initParticles();
+            loop();
+        };
+    </script>
+</body>
+</html>
